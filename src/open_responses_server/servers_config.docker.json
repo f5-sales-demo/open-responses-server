@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "sqlite": {
+      "command": "mcp-server-sqlite",
+      "args": ["--db-path", "/app/data/test.db"]
+    }
+  }
+}
