@@ -39,7 +39,7 @@ def setup_logging():
         level=logging.INFO,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         handlers=[
-            logging.FileHandler(os.path.join(log_dir, "api_adapter.log")),
+            logging.FileHandler(os.path.join(log_dir, "api_adapter.log"), delay=True),
             logging.StreamHandler()
         ]
     )
