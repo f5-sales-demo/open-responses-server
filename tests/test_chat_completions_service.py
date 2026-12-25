@@ -258,8 +258,8 @@ class TestHandleNonStreamingRequest:
         )
         assert "reasoning" not in sent_json
 
-    async def test_reasoning_with_real_values_kept(self):
-        """Reasoning parameter with non-null values is preserved."""
+    async def test_reasoning_with_real_values_removed(self):
+        """Filled reasoning is also stripped from the backend request."""
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(
             return_value=_make_llm_response(content="ok", finish_reason="stop")
@@ -272,8 +272,7 @@ class TestHandleNonStreamingRequest:
         sent_json = mock_client.post.call_args.kwargs.get(
             "json", mock_client.post.call_args[1]["json"]
         )
-        # Not all values are None, so reasoning should remain
-        assert "reasoning" in sent_json
+        assert "reasoning" not in sent_json
 
     async def test_stream_flag_removed_from_request(self):
         """The 'stream' key is popped from the request data in each iteration."""
@@ -598,8 +597,8 @@ class TestHandleStreamingRequest:
         )
         assert "reasoning" not in sent_json
 
-    async def test_reasoning_with_real_values_kept_in_stream(self):
-        """Reasoning with at least one non-null value is kept in both requests."""
+    async def test_reasoning_with_real_values_removed_in_stream(self):
+        """Filled reasoning is stripped from both backend requests."""
         non_stream_resp = _make_llm_response(content="ok", finish_reason="stop")
 
         mock_stream_ctx = AsyncMock()
@@ -618,13 +617,11 @@ class TestHandleStreamingRequest:
             "stream": True,
             "reasoning": {"effort": "high", "summary": None},
         }
-        await _handle_streaming_request(mock_client, request_data)
+        result = await _handle_streaming_request(mock_client, request_data)
+        await _collect_streaming_body(result)
 
-        # Non-stream POST should keep reasoning
-        first_call_json = mock_client.post.call_args.kwargs.get(
-            "json", mock_client.post.call_args[1]["json"]
-        )
-        assert "reasoning" in first_call_json
+        assert "reasoning" not in mock_client.post.call_args.kwargs["json"]
+        assert "reasoning" not in mock_client.stream.call_args.kwargs["json"]
 
     async def test_final_stream_request_has_stream_true(self):
         """The final streaming request always has stream=True."""

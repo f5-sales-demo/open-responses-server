@@ -403,12 +403,11 @@ class TestConvertResponsesToChatCompletions:
         result = convert_responses_to_chat_completions(req)
         assert result["tool_choice"] == "required"
 
-    def test_reasoning_included_when_non_null(self):
-        """reasoning parameter is included when it has non-null values."""
+    def test_reasoning_removed_when_non_null(self):
+        """Responses reasoning fields are stripped before proxying."""
         req = {"model": "m", "reasoning": {"effort": "high", "summary": None}}
         result = convert_responses_to_chat_completions(req)
-        assert "reasoning" in result
-        assert result["reasoning"]["effort"] == "high"
+        assert "reasoning" not in result
 
     def test_reasoning_skipped_when_all_null(self):
         """reasoning parameter is skipped when all values are null."""
@@ -416,12 +415,12 @@ class TestConvertResponsesToChatCompletions:
         result = convert_responses_to_chat_completions(req)
         assert "reasoning" not in result
 
-    def test_user_and_metadata_passthrough(self):
-        """user and metadata are passed through when present."""
+    def test_user_and_metadata_removed(self):
+        """Responses user and metadata fields are stripped before proxying."""
         req = {"model": "m", "user": "user-123", "metadata": {"key": "value"}}
         result = convert_responses_to_chat_completions(req)
-        assert result["user"] == "user-123"
-        assert result["metadata"] == {"key": "value"}
+        assert "user" not in result
+        assert "metadata" not in result
 
     def test_user_and_metadata_not_added_when_absent(self):
         """user and metadata are not in result when not in request."""
