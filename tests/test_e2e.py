@@ -128,5 +128,9 @@ class TestE2E:
                 assert response.json() == {"status": "ok", "adapter": "running"}
         finally:
             # Clean up
-            process.kill()
-            process.wait() 
+            process.terminate()
+            try:
+                process.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate()

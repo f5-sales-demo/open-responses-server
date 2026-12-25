@@ -162,15 +162,17 @@ async def server_process(python_executable, temp_env_file):
         print(f"Server stderr: {stderr.decode()}")
         pytest.fail("Server failed to start within the expected time")
     
-    # Wait a bit more to ensure the server is fully operational
-    await asyncio.sleep(1)
-    
-    # Yield the process and base URL as a tuple
-    yield process, f"http://127.0.0.1:{server_port}"
-    
-    # Clean up after test
-    process.kill()
-    process.wait()
+    try:
+        await asyncio.sleep(1)
+        yield process, f"http://127.0.0.1:{server_port}"
+    finally:
+        process.terminate()
+        try:
+            _, stderr = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            _, stderr = process.communicate()
+        assert b"Application shutdown complete" in stderr, stderr.decode()
 
 # Mock dependencies for unit tests
 @pytest.fixture

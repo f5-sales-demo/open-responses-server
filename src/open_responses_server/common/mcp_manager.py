@@ -210,9 +210,9 @@ class MCPManager:
             for name, srv in server_configs.items():
                 logger.info(f"[MCP-STARTUP] Initializing server '{name}' with config: {_redact_config(srv)}")
                 server = MCPServer(name, srv)
+                self.mcp_servers.append(server)
                 try:
                     await server.initialize()
-                    self.mcp_servers.append(server)
                     logger.info(f"[MCP-STARTUP] ✓ Server '{name}' initialized successfully")
                     
                     # Get and log initial tools
@@ -229,6 +229,11 @@ class MCPManager:
                         logger.warning(f"[MCP-STARTUP] Could not list tools for '{name}' on startup: {e}")
                 except Exception as e:
                     logger.error(f"[MCP-STARTUP] ✗ Error initializing server '{name}': {e}")
+                    self.mcp_servers.pop()
+                    try:
+                        await server.cleanup()
+                    except Exception:
+                        logger.exception("Failed to clean up MCP server %s after startup", name)
                     
         except FileNotFoundError:
             logger.warning(f"[MCP-STARTUP] {config_path} not found. No MCP servers will be available.")
@@ -250,15 +255,21 @@ class MCPManager:
         
         if self._refresh_task:
             self._refresh_task.cancel()
+            await asyncio.gather(self._refresh_task, return_exceptions=True)
+            self._refresh_task = None
             logger.info("[MCP-SHUTDOWN] Cancelled background refresh task")
-            
-        for server in self.mcp_servers:
+
+        # MCP transports enter AnyIO scopes during startup. Unwind them in LIFO order.
+        while self.mcp_servers:
+            server = self.mcp_servers.pop()
             try:
                 await server.cleanup()
                 logger.info(f"[MCP-SHUTDOWN] ✓ Server '{server.name}' cleaned up")
             except Exception as e:
                 logger.error(f"[MCP-SHUTDOWN] ✗ Error cleaning up server '{server.name}': {e}")
-        
+
+        self.mcp_functions_cache.clear()
+        self._server_tool_mapping.clear()
         logger.info("[MCP-SHUTDOWN] MCP server shutdown complete")
 
     async def _refresh_mcp_functions(self) -> None:

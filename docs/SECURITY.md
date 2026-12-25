@@ -25,7 +25,16 @@ The following security checks are automatically run on each push to main and on 
 - Configuration is stored in `.pylintrc`
 - Results are available as GitHub workflow artifacts
 
-### 3. SonarCloud
+### 3. Production dependency audit
+
+pip-audit checks the hashed production export from `uv.lock`, including conditional
+dependency versions. The workflow publishes a JSON report and fails on known
+vulnerabilities or incomplete audits.
+
+Bandit and Pylint findings are advisory. Scanner execution, configuration, and
+report validation failures fail the workflow.
+
+### 4. SonarCloud
 
 [SonarCloud](https://sonarcloud.io/) provides a comprehensive code quality and security analysis for cloud repositories.
 
@@ -65,14 +74,17 @@ You can also run the security tools manually:
 
 #### Bandit
 ```bash
-pip install bandit
-bandit -r src/
+uv run --locked --extra dev python test_tools/security_scan.py bandit bandit-results.json
 ```
 
 #### Pylint
 ```bash
-pip install pylint
-pylint src/
+uv run --locked --extra dev python test_tools/security_scan.py pylint pylint-results.json
+```
+
+#### Production dependency audit
+```bash
+uv run --locked --only-group audit python test_tools/security_scan.py pip-audit pip-audit-results.json
 ```
 
 ## Security Best Practices
