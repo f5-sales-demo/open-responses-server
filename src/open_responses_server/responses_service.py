@@ -324,7 +324,7 @@ async def process_chat_completions_stream(response, chat_request=None):
         response=response_obj
     )
     logger.info(f"Emitting {created_event}")
-    yield f"data: {json.dumps(created_event.dict())}\n\n"
+    yield f"data: {json.dumps(created_event.model_dump())}\n\n"
     
     # Also emit the in_progress event
     in_progress_event = ResponseInProgress(
@@ -333,7 +333,7 @@ async def process_chat_completions_stream(response, chat_request=None):
     )
     
     logger.info(f"Emitting {in_progress_event}")
-    yield f"data: {json.dumps(in_progress_event.dict())}\n\n"
+    yield f"data: {json.dumps(in_progress_event.model_dump())}\n\n"
     
     chunk_counter = 0
     try:
@@ -401,7 +401,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                             logger.info(f"Trimmed {excess} oldest conversations from history")
                     
                     logger.info(f"Emitting completed event after [DONE]: {completed_event}")
-                    yield f"data: {json.dumps(completed_event.dict())}\n\n"
+                    yield f"data: {json.dumps(completed_event.model_dump())}\n\n"
                 continue
 
             # Skip prefix if present
@@ -441,7 +441,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                     output_index=0,
                                     tool_call={"id": tool_calls[index]["id"], "name": tool_calls[index]["function"]["name"], "arguments": ""}
                                 )
-                                yield f"data: {json.dumps(created_evt.dict())}\n\n"
+                                yield f"data: {json.dumps(created_evt.model_dump())}\n\n"
                             # Append argument fragment if present
                             if "arguments" in func and func.get("arguments") is not None:
                                 fragment = func.get("arguments")
@@ -453,7 +453,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                     output_index=0,
                                     delta=fragment
                                 )
-                                yield f"data: {json.dumps(delta_evt.dict())}\n\n"
+                                yield f"data: {json.dumps(delta_evt.model_dump())}\n\n"
                             continue  # skip other tool call handling
 
                         # Handle legacy 'tool_calls' schema
@@ -504,7 +504,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                         )
                                         
                                         logger.info(f"Emitting {in_progress_event}")
-                                        yield f"data: {json.dumps(in_progress_event.dict())}\n\n"
+                                        yield f"data: {json.dumps(in_progress_event.model_dump())}\n\n"
 
                                         tool_call_counter += 1
                                 
@@ -521,7 +521,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                         delta=arg_fragment
                                     )
                                     
-                                    yield f"data: {json.dumps(args_event.dict())}\n\n"
+                                    yield f"data: {json.dumps(args_event.model_dump())}\n\n"
                         
                         # Handle content (text)
                         elif "content" in delta and delta["content"] is not None:
@@ -546,7 +546,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                 delta=content_delta
                             )
                             
-                            yield f"data: {json.dumps(text_event.dict())}\n\n"
+                            yield f"data: {json.dumps(text_event.model_dump())}\n\n"
                     
                     if "finish_reason" in choice and choice["finish_reason"] is not None:
                         logger.info(f"Received finish_reason: {choice['finish_reason']}")
@@ -597,7 +597,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                         content_index=0,
                                         delta=text
                                     )
-                                    yield f"data: {json.dumps(text_event.dict())}\n\n"
+                                    yield f"data: {json.dumps(text_event.model_dump())}\n\n"
                                 else:
                                     # For non-MCP tools, send the function call back to the client in Responses API format
                                     logger.info(f"[TOOL-EXECUTE] Forwarding non-MCP tool call to client: {tool_name}")
@@ -663,7 +663,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                         logger.info(f"Trimmed {excess} oldest conversations from history")
                                 
                                 logger.info(f"Emitting completed event after function_call: {completed_event}")
-                                yield f"data: {json.dumps(completed_event.dict())}\n\n"
+                                yield f"data: {json.dumps(completed_event.model_dump())}\n\n"
                                 return  # End streaming after function result
                         # If the finish reason is "tool_calls", emit the arguments.done events
                         if choice["finish_reason"] == "tool_calls":
@@ -704,7 +704,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                         arguments=tool_call["function"]["arguments"]
                                     )
                                     logger.info(f"Emitting {done_event}")
-                                    yield f"data: {json.dumps(done_event.dict())}\n\n"
+                                    yield f"data: {json.dumps(done_event.model_dump())}\n\n"
                                     
                                     # Add the tool execution result to the response
                                     response_obj.output.append({
@@ -728,7 +728,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                         content_index=0,
                                         delta=text
                                     )
-                                    yield f"data: {json.dumps(text_event.dict())}\n\n"
+                                    yield f"data: {json.dumps(text_event.model_dump())}\n\n"
 
                                     logger.info(f"[TOOL-CALLS-FINISH] Added function_call_output for MCP tool '{tool_call['function']['name']}'")
                                     
@@ -743,7 +743,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                         arguments=tool_call["function"]["arguments"]
                                     )
                                     logger.info(f"Emitting {done_event}")
-                                    yield f"data: {json.dumps(done_event.dict())}\n\n"
+                                    yield f"data: {json.dumps(done_event.model_dump())}\n\n"
                                     
                                     # Update response object for non-MCP tools
                                     # Find any existing entry for this tool call and update args
@@ -824,7 +824,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                             
                             logger.info(f"[TOOL-CALLS-FINISH] Completed processing all tool calls, final output has {len(response_obj.output)} items")
                             logger.info(f"Emitting completed event after tool_calls: {completed_event}")
-                            yield f"data: {json.dumps(completed_event.dict())}\n\n"
+                            yield f"data: {json.dumps(completed_event.model_dump())}\n\n"
                             return  # End streaming after tool processing
                         
                         # If the finish reason is "stop", emit the completed event
@@ -879,7 +879,7 @@ async def process_chat_completions_stream(response, chat_request=None):
                                     logger.info(f"Trimmed {excess} oldest conversations from history")
                             
                             logger.info(f"Emitting completed event after stop: {completed_event}")
-                            yield f"data: {json.dumps(completed_event.dict())}\n\n"
+                            yield f"data: {json.dumps(completed_event.model_dump())}\n\n"
                 
             except json.JSONDecodeError:
                 logger.error(f"Failed to parse JSON from chunk: {chunk}")
@@ -902,4 +902,4 @@ async def process_chat_completions_stream(response, chat_request=None):
                 response=response_obj
             )
             
-            yield f"data: {json.dumps(completed_event.dict())}\n\n" 
+            yield f"data: {json.dumps(completed_event.model_dump())}\n\n"

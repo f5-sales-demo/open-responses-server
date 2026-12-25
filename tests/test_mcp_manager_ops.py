@@ -299,15 +299,22 @@ class TestMCPManagerLifecycle:
         mock_server_b.name = "b"
         manager.mcp_servers = [mock_server_a, mock_server_b]
 
-        mock_task = MagicMock()
-        mock_task.cancel = MagicMock()
-        manager._refresh_task = mock_task
+        cleanup_order = []
+        mock_server_a.cleanup.side_effect = lambda: cleanup_order.append("a")
+        mock_server_b.cleanup.side_effect = lambda: cleanup_order.append("b")
+        manager.mcp_functions_cache = [{"name": "tool"}]
+        manager._server_tool_mapping = {"tool": "a"}
+        refresh_task = asyncio.create_task(asyncio.sleep(60))
+        manager._refresh_task = refresh_task
 
         await manager.shutdown_mcp_servers()
 
-        mock_task.cancel.assert_called_once()
-        mock_server_a.cleanup.assert_awaited_once()
-        mock_server_b.cleanup.assert_awaited_once()
+        assert refresh_task.cancelled()
+        assert manager._refresh_task is None
+        assert cleanup_order == ["b", "a"]
+        assert manager.mcp_servers == []
+        assert manager.mcp_functions_cache == []
+        assert manager._server_tool_mapping == {}
 
     async def test_shutdown_cleanup_failure_continues(self):
         """If one server's cleanup fails, the rest still get cleaned up."""
@@ -320,7 +327,7 @@ class TestMCPManagerLifecycle:
         ok = AsyncMock(spec=MCPServer)
         ok.name = "ok"
 
-        manager.mcp_servers = [failing, ok]
+        manager.mcp_servers = [ok, failing]
         manager._refresh_task = None
 
         await manager.shutdown_mcp_servers()
