@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import subprocess
@@ -5,7 +6,9 @@ import pytest
 import asyncio
 import socket
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 
 # Helper function to find an available port
 def find_available_port():
@@ -39,19 +42,67 @@ def ensure_uv():
     
     return True
 
-# Fixture to create a temporary .env file for testing
+@pytest.fixture
+def upstream_url():
+    """Serve fixed model metadata and a chat stream over loopback."""
+
+    class UpstreamHandler(BaseHTTPRequestHandler):
+        def send_body(self, content_type, body):
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path != "/v1/models":
+                self.send_error(404)
+                return
+            self.send_body("application/json", b'{"data":[{"id":"test-model"}]}')
+
+        def do_POST(self):
+            if self.path != "/v1/chat/completions":
+                self.send_error(404)
+                return
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert request["stream"] is True
+            assert request["model"] == "test-model"
+            chunk = {
+                "id": "test-chat",
+                "model": request["model"],
+                "object": "chat.completion.chunk",
+                "choices": [
+                    {"index": 0, "delta": {"content": "Hello from the fixture"}, "finish_reason": "stop"}
+                ],
+            }
+            body = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode()
+            self.send_body("text/event-stream", body)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), UpstreamHandler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
 @pytest.fixture(scope="function")
-def temp_env_file(tmp_path):
-    """Create a temporary .env file for testing."""
+def temp_env_file(tmp_path, upstream_url):
+    """Bind the server subprocess to test-owned loopback dependencies."""
     env_file = tmp_path / ".env"
+    mcp_config = tmp_path / "mcp.json"
+    mcp_config.write_text('{"mcpServers": {}}', encoding="utf-8")
     
     # Define test environment variables
     test_env_vars = {
         "API_ADAPTER_HOST": "127.0.0.1",
         "API_ADAPTER_PORT": str(find_available_port()),
-        "OPENAI_BASE_URL_INTERNAL": "http://localhost:8000",
-        "OPENAI_BASE_URL": "http://localhost:8080",
-        "OPENAI_API_KEY": "test-api-key"
+        "OPENAI_BASE_URL_INTERNAL": upstream_url,
+        "OPENAI_BASE_URL": upstream_url,
+        "OPENAI_API_KEY": "test-api-key",
+        "MCP_SERVERS_CONFIG_PATH": str(mcp_config),
     }
     
     # Write environment variables to file
