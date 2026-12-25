@@ -12,7 +12,8 @@ import time
 
 def check_health(process):
     """Wait for the packaged server to report health."""
-    deadline = time.monotonic() + 60
+    # Emulated ARM startup shares CPU with the other platform builds.
+    deadline = time.monotonic() + 120
     while process.poll() is None and time.monotonic() < deadline:
         connection = http.client.HTTPConnection(
             "127.0.0.1",
