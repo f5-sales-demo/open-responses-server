@@ -83,6 +83,9 @@ docker run -p 8080:8080 \
 
 Works great with docker-compose.yaml for Codex + your own model.
 
+The image includes the SQLite sample helper and a writable copy of its database at
+`/app/data/test.db`. Set `MCP_SERVERS_CONFIG_PATH` to use your own configuration.
+
 ⸻
 
 # 🛠️ Configure

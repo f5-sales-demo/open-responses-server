@@ -1,5 +1,6 @@
 import json
 import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import StreamingResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -56,7 +57,21 @@ async def _cleanup_heartbeat(task, inner):
             logger.debug("Error closing heartbeat inner iterator", exc_info=True)
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize clients and release them even if startup or shutdown fails."""
+    async with AsyncExitStack() as cleanup:
+        cleanup.push_async_callback(shutdown_llm_client)
+        await startup_llm_client()
+        cleanup.push_async_callback(mcp_manager.shutdown_mcp_servers)
+        await mcp_manager.startup_mcp_servers()
+        logger.info("API Controller startup complete.")
+        yield
+    logger.info("API Controller shutdown complete.")
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Open Responses Server",
     description="A proxy server that converts between different OpenAI-compatible API formats.",
 )
@@ -69,20 +84,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-@app.on_event("startup")
-async def startup_event():
-    """Application startup event handler."""
-    await startup_llm_client()
-    await mcp_manager.startup_mcp_servers()
-    logger.info("API Controller startup complete.")
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    """Application shutdown event handler."""
-    await shutdown_llm_client()
-    await mcp_manager.shutdown_mcp_servers()
-    logger.info("API Controller shutdown complete.")
 
 
 # API endpoints

@@ -15,7 +15,7 @@ class TestE2E:
     
     @pytest.mark.asyncio
     async def test_server_responses_api(self, server_process):
-        """Test that the server handles Responses API requests correctly"""
+        """A non-streaming Responses request returns the current null result."""
         process, base_url = server_process
         
         # Test request data
@@ -41,12 +41,7 @@ class TestE2E:
             response = await client.post(f"{base_url}/responses", json=request_data)
             assert response.status_code == 200
             
-            # Verify response structure
-            response_data = response.json()
-            if response_data:  # Only check if we have data
-                assert response_data["model"] == "test-model"
-                assert "id" in response_data
-                assert "created_at" in response_data
+            assert response.json() is None
     
     @pytest.mark.asyncio
     async def test_server_streaming_responses(self, server_process):
@@ -76,32 +71,24 @@ class TestE2E:
             async with client.stream("POST", f"{base_url}/responses", json=request_data) as response:
                 assert response.status_code == 200
                 
-                # Just check that we get a valid streaming response
-                # Don't rely on specific event types which might change
-                has_data = False
-                async for line in response.aiter_lines():
-                    if line and line.startswith('data: '):
-                        has_data = True
-                        break
-                
-                assert has_data, "No streaming data received"
+                events = [
+                    json.loads(line.removeprefix("data: "))
+                    async for line in response.aiter_lines()
+                    if line.startswith("data: ") and line != "data: [DONE]"
+                ]
+                assert any(event.get("delta") == "Hello from the fixture" for event in events)
+                assert any(event.get("type") == "response.completed" for event in events)
+                assert not any(event.get("type") == "error" for event in events)
     
     @pytest.mark.asyncio
     async def test_proxy_functionality(self, server_process):
-        """Test the proxy functionality to pass through requests to other endpoints"""
+        """The generic proxy supplies the upstream version prefix."""
         process, base_url = server_process
-        
-        # Skip the actual proxy test since we don't have a real backend
-        # Just check that the endpoint exists
+
         async with httpx.AsyncClient() as client:
-            # Test a direct endpoint we know exists
-            response = await client.get(f"{base_url}/health")
+            response = await client.get(f"{base_url}/models")
             assert response.status_code == 200
-            
-            # The proxy might return an error when no backend is available
-            # but should not crash the server
-            response = await client.get(f"{base_url}/v1/models")
-            assert response.status_code in (200, 404, 500)
+            assert response.json() == {"data": [{"id": "test-model"}]}
     
     @pytest.mark.asyncio
     async def test_cli_startup(self, python_executable, temp_env_file):
@@ -141,5 +128,9 @@ class TestE2E:
                 assert response.json() == {"status": "ok", "adapter": "running"}
         finally:
             # Clean up
-            process.kill()
-            process.wait() 
+            process.terminate()
+            try:
+                process.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate()

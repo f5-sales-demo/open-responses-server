@@ -5,6 +5,24 @@
 # Don't exit on error, we want to check all scripts
 set +e
 
+# Check each script's syntax without executing the actual commands
+for script in $(find "$(dirname "$0")" -name "call_*.sh"); do
+    echo "Checking syntax of $script..."
+    bash -n "$script"
+    if [ $? -eq 0 ]; then
+        echo "✓ $script has valid syntax"
+    else
+        echo "✗ $script has syntax errors"
+        exit 1
+    fi
+done
+
+echo "All call_* scripts have valid syntax!"
+
+if [[ "${1:-}" == "--syntax-only" ]]; then
+    exit 0
+fi
+
 # Source common configuration
 source "$(dirname "$0")/config.sh"
 
@@ -22,20 +40,6 @@ fi
 export OPENAI_API_KEY=${OPENAI_API_KEY:-"sk-test-key-for-ci"}
 export DEFAULT_MODEL_ID=${DEFAULT_MODEL_ID:-"gpt-4.1-nano"}
 export OPENAI_BASE_URL_INTERNAL=${OPENAI_BASE_URL_INTERNAL:-"https://api.openai.com"}
-
-# Check each script's syntax without executing the actual commands
-for script in $(find "$(dirname "$0")" -name "call_*.sh"); do
-    echo "Checking syntax of $script..."
-    bash -n "$script"
-    if [ $? -eq 0 ]; then
-        echo "✓ $script has valid syntax"
-    else
-        echo "✗ $script has syntax errors"
-        exit 1
-    fi
-done
-
-echo "All call_* scripts have valid syntax!"
 
 # Also check if they would parse correctly when variables are substituted
 echo "Checking variable substitution..."

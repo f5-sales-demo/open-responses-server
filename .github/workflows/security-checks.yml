@@ -28,36 +28,29 @@ jobs:
           python-version: '3.12'
 
       - name: Install uv
-        run: pip install uv
-
-      - name: Install dependencies
-        run: uv pip install -e ".[dev]" bandit pylint safety --system
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.14.0'
 
       - name: Run Bandit
-        run: bandit -r src/ -f json -o bandit-results.json
-        continue-on-error: true
+        run: uv run --locked --python 3.12 --extra dev python test_tools/security_scan.py bandit bandit-results.json
 
       - name: Run Pylint
-        run: pylint --disable=C0111,C0103 src/ --output-format=json:pylint-results.json
-        continue-on-error: true
+        run: uv run --locked --python 3.12 --extra dev python test_tools/security_scan.py pylint pylint-results.json
 
-      - name: Run Safety dependency check
-        run: safety check --full-report --output json > safety-results.json
-        continue-on-error: true
-
-      - name: Upload Security Results
+      - name: Upload source scanner reports
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: security-results
           path: |
             bandit-results.json
             pylint-results.json
-            safety-results.json
+          if-no-files-found: error
 
       - name: Run test coverage
         run: |
-          uv run coverage run -m pytest tests/
-          uv run coverage xml -o coverage.xml
+          uv run --locked --python 3.12 --extra dev coverage run -m pytest tests/
+          uv run --locked --python 3.12 --extra dev coverage xml -o coverage.xml
         continue-on-error: true
 
       - name: SonarCloud Scan
@@ -72,6 +65,35 @@ jobs:
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.python.bandit.reportPaths=bandit-results.json
             -Dsonar.python.pylint.reportPaths=pylint-results.json
+
+  dependency-audit:
+    name: Production dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.14.0'
+
+      - name: Audit locked production dependencies
+        run: uv run --locked --python 3.12 --only-group audit python test_tools/security_scan.py pip-audit pip-audit-results.json
+
+      - name: Upload dependency audit report
+        if: ${{ !cancelled() && hashFiles('pip-audit-results.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pip-audit-results
+          path: pip-audit-results.json
+          if-no-files-found: error
 
   dependency-review:
     name: Dependency Review
